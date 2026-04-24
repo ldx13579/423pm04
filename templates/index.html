@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>同城物流配送系统</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <style>
+        .hero-section {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 100px 0;
+        }
+        .feature-card {
+            border: none;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+            transition: transform 0.3s ease;
+        }
+        .feature-card:hover {
+            transform: translateY(-5px);
+        }
+        .feature-icon {
+            font-size: 3rem;
+            margin-bottom: 1rem;
+        }
+    </style>
+</head>
+<body>
+    <nav class="navbar navbar-expand-lg navbar-dark bg-dark">
+        <div class="container">
+            <a class="navbar-brand" href="/">
+                <span class="text-primary">🚚</span> 同城物流配送
+            </a>
+            <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav">
+                <span class="navbar-toggler-icon"></span>
+            </button>
+            <div class="collapse navbar-collapse" id="navbarNav">
+                <ul class="navbar-nav ms-auto">
+                    {% if current_user.is_authenticated %}
+                        <li class="nav-item">
+                            <a class="nav-link" href="{{ url_for('logout') }}">退出登录</a>
+                        </li>
+                    {% else %}
+                        <li class="nav-item">
+                            <a class="nav-link" href="{{ url_for('login') }}">登录</a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link" href="{{ url_for('register') }}">注册</a>
+                        </li>
+                    {% endif %}
+                </ul>
+            </div>
+        </div>
+    </nav>
+
+    <section class="hero-section text-center">
+        <div class="container">
+            <h1 class="display-4 fw-bold mb-4">同城物流配送系统</h1>
+            <p class="lead mb-5">快速、安全、可靠的同城配送服务</p>
+            <div class="row justify-content-center gap-3">
+                <a href="{{ url_for('register') }}" class="btn btn-light btn-lg col-12 col-sm-3">
+                    立即下单
+                </a>
+                <a href="{{ url_for('register') }}?type=rider" class="btn btn-outline-light btn-lg col-12 col-sm-3">
+                    成为骑手
+                </a>
+            </div>
+        </div>
+    </section>
+
+    <section class="py-5">
+        <div class="container">
+            <h2 class="text-center mb-5">核心功能</h2>
+            <div class="row g-4">
+                <div class="col-md-4">
+                    <div class="card feature-card text-center p-4 h-100">
+                        <div class="feature-icon text-primary">📍</div>
+                        <h4>智能派单</h4>
+                        <p class="text-muted">根据骑手位置和空闲状态，智能就近派单，效率更高</p>
+                    </div>
+                </div>
+                <div class="col-md-4">
+                    <div class="card feature-card text-center p-4 h-100">
+                        <div class="feature-icon text-success">💰</div>
+                        <h4>透明计价</h4>
+                        <p class="text-muted">按距离、重量、时段动态计价，支持急送、夜间附加费</p>
+                    </div>
+                </div>
+                <div class="col-md-4">
+                    <div class="card feature-card text-center p-4 h-100">
+                        <div class="feature-icon text-info">🗺️</div>
+                        <h4>实时追踪</h4>
+                        <p class="text-muted">全程GPS轨迹追踪，预计送达时间可视化，随时了解配送进度</p>
+                    </div>
+                </div>
+                <div class="col-md-4">
+                    <div class="card feature-card text-center p-4 h-100">
+                        <div class="feature-icon text-warning">✍️</div>
+                        <h4>电子签名</h4>
+                        <p class="text-muted">取件送达双重确认，电子签名交接，避免纠纷扯皮</p>
+                    </div>
+                </div>
+                <div class="col-md-4">
+                    <div class="card feature-card text-center p-4 h-100">
+                        <div class="feature-icon text-danger">🛡️</div>
+                        <h4>保价服务</h4>
+                        <p class="text-muted">支持货物保价，丢失损坏按保价金额自动赔付</p>
+                    </div>
+                </div>
+                <div class="col-md-4">
+                    <div class="card feature-card text-center p-4 h-100">
+                        <div class="feature-icon text-secondary">⚡</div>
+                        <h4>一键操作</h4>
+                        <p class="text-muted">骑手端一键接单拒单，操作简单高效</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <footer class="bg-dark text-white py-4 mt-5">
+        <div class="container text-center">
+            <p>&copy; 2024 同城物流配送系统. 保留所有权利.</p>
+        </div>
+    </footer>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+</body>
+</html>

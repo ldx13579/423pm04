@@ -226,7 +226,7 @@ def rider_dashboard():
     
     pending_orders = Order.query.filter(
         Order.rider_id == current_user.id,
-        Order.status.in_(['dispatched', 'accepted', 'picked_up'])
+        Order.status.in_(['accepted', 'picked_up'])
     ).all()
     
     completed_orders = Order.query.filter(

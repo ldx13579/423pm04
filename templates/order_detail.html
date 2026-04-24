@@ -1,0 +1,352 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>订单详情 - 同城物流配送系统</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <style>
+        .timeline {
+            position: relative;
+            padding-left: 30px;
+        }
+        .timeline::before {
+            content: '';
+            position: absolute;
+            left: 6px;
+            top: 0;
+            bottom: 0;
+            width: 2px;
+            background: #dee2e6;
+        }
+        .timeline-item {
+            position: relative;
+            margin-bottom: 20px;
+        }
+        .timeline-item::before {
+            content: '';
+            position: absolute;
+            left: -24px;
+            top: 4px;
+            width: 14px;
+            height: 14px;
+            border-radius: 50%;
+            background: #dee2e6;
+            border: 2px solid #fff;
+        }
+        .timeline-item.active::before {
+            background: #0d6efd;
+        }
+        .timeline-item.completed::before {
+            background: #198754;
+        }
+        .status-badge {
+            padding: 6px 12px;
+            border-radius: 20px;
+            font-size: 14px;
+        }
+        .status-pending { background: #fff3cd; color: #856404; }
+        .status-dispatched { background: #cce5ff; color: #004085; }
+        .status-accepted { background: #d4edda; color: #155724; }
+        .status-picked_up { background: #f8d7da; color: #721c24; }
+        .status-delivered { background: #d1ecf1; color: #0c5460; }
+        
+        .map-placeholder {
+            height: 300px;
+            background: linear-gradient(45deg, #f0f0f0 25%, transparent 25%), 
+                        linear-gradient(-45deg, #f0f0f0 25%, transparent 25%), 
+                        linear-gradient(45deg, transparent 75%, #f0f0f0 75%), 
+                        linear-gradient(-45deg, transparent 75%, #f0f0f0 75%);
+            background-size: 20px 20px;
+            background-position: 0 0, 0 10px, 10px -10px, -10px 0px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 8px;
+            color: #666;
+        }
+    </style>
+</head>
+<body class="bg-light">
+    <nav class="navbar navbar-expand-lg navbar-dark bg-dark">
+        <div class="container">
+            <a class="navbar-brand" href="/">
+                <span class="text-primary">🚚</span> 同城物流配送
+            </a>
+            <div class="collapse navbar-collapse">
+                <ul class="navbar-nav ms-auto">
+                    <li class="nav-item">
+                        <a class="nav-link" href="{{ url_for('user_dashboard') }}">我的订单</a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="{{ url_for('logout') }}">退出登录</a>
+                    </li>
+                </ul>
+            </div>
+        </div>
+    </nav>
+
+    <div class="container mt-4">
+        <div class="row">
+            <div class="col-md-8">
+                <div class="card mb-4">
+                    <div class="card-header bg-white d-flex justify-content-between align-items-center">
+                        <h5 class="mb-0">订单信息</h5>
+                        {% set status_class = {
+                            'pending': 'status-pending',
+                            'dispatched': 'status-dispatched',
+                            'accepted': 'status-accepted',
+                            'picked_up': 'status-picked_up',
+                            'delivered': 'status-delivered'
+                        } %}
+                        {% set status_text = {
+                            'pending': '等待派单',
+                            'dispatched': '已派单',
+                            'accepted': '已接单',
+                            'picked_up': '已取件',
+                            'delivered': '已送达'
+                        } %}
+                        <span class="status-badge {{ status_class.get(order.status, '') }}">
+                            {{ status_text.get(order.status, order.status) }}
+                        </span>
+                    </div>
+                    <div class="card-body">
+                        <div class="row mb-3">
+                            <div class="col-md-6">
+                                <p class="text-muted small mb-1">订单号</p>
+                                <p class="fw-bold">{{ order.order_no }}</p>
+                            </div>
+                            <div class="col-md-6">
+                                <p class="text-muted small mb-1">下单时间</p>
+                                <p class="fw-bold">{{ order.created_at.strftime('%Y-%m-%d %H:%M') }}</p>
+                            </div>
+                        </div>
+                        
+                        <div class="row">
+                            <div class="col-md-6">
+                                <div class="p-3 bg-light rounded">
+                                    <p class="text-muted small mb-1">📍 取件地址</p>
+                                    <p class="mb-1">{{ order.pickup_address }}</p>
+                                    <p class="small text-muted">
+                                        {{ order.pickup_name }} {{ order.pickup_phone }}
+                                    </p>
+                                </div>
+                            </div>
+                            <div class="col-md-6">
+                                <div class="p-3 bg-light rounded">
+                                    <p class="text-muted small mb-1">🏠 收件地址</p>
+                                    <p class="mb-1">{{ order.delivery_address }}</p>
+                                    <p class="small text-muted">
+                                        {{ order.recipient_name }} {{ order.recipient_phone }}
+                                    </p>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="card mb-4">
+                    <div class="card-header bg-white">
+                        <h5 class="mb-0">配送进度</h5>
+                    </div>
+                    <div class="card-body">
+                        <div class="timeline">
+                            <div class="timeline-item {% if order.created_at %}completed{% endif %}">
+                                <p class="mb-1"><strong>订单创建</strong></p>
+                                {% if order.created_at %}
+                                <p class="small text-muted mb-0">{{ order.created_at.strftime('%Y-%m-%d %H:%M') }}</p>
+                                {% endif %}
+                            </div>
+                            
+                            <div class="timeline-item {% if order.dispatched_at %}completed{% elif order.accepted_at %}active{% endif %}">
+                                <p class="mb-1"><strong>系统派单</strong></p>
+                                {% if order.dispatched_at %}
+                                <p class="small text-muted mb-0">{{ order.dispatched_at.strftime('%Y-%m-%d %H:%M') }}</p>
+                                {% endif %}
+                            </div>
+                            
+                            <div class="timeline-item {% if order.accepted_at %}completed{% elif order.picked_up %}active{% endif %}">
+                                <p class="mb-1"><strong>骑手接单</strong></p>
+                                {% if order.accepted_at %}
+                                <p class="small text-muted mb-0">{{ order.accepted_at.strftime('%Y-%m-%d %H:%M') }}</p>
+                                {% endif %}
+                                {% if order.rider %}
+                                <p class="small mb-0">骑手: {{ order.rider.name }} ({{ order.rider.phone }})</p>
+                                {% endif %}
+                            </div>
+                            
+                            <div class="timeline-item {% if order.pickup_at %}completed{% elif order.delivery_at %}active{% endif %}">
+                                <p class="mb-1"><strong>已取件</strong></p>
+                                {% if order.pickup_at %}
+                                <p class="small text-muted mb-0">{{ order.pickup_at.strftime('%Y-%m-%d %H:%M') }}</p>
+                                {% endif %}
+                            </div>
+                            
+                            <div class="timeline-item {% if order.delivery_at %}completed{% endif %}">
+                                <p class="mb-1"><strong>已送达</strong></p>
+                                {% if order.delivery_at %}
+                                <p class="small text-muted mb-0">{{ order.delivery_at.strftime('%Y-%m-%d %H:%M') }}</p>
+                                {% endif %}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                {% if order.status != 'delivered' %}
+                <div class="card mb-4">
+                    <div class="card-header bg-white">
+                        <h5 class="mb-0">实时位置追踪</h5>
+                    </div>
+                    <div class="card-body p-0">
+                        <div class="map-placeholder" id="map_container">
+                            <div class="text-center">
+                                <h5>🗺️ 配送轨迹预览</h5>
+                                <p class="small text-muted">距离: {{ "%.2f"|format(order.distance) }} 公里</p>
+                                {% if order.estimated_arrival %}
+                                <p class="small">预计送达: {{ order.estimated_arrival.strftime('%H:%M') }}</p>
+                                {% endif %}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                {% endif %}
+
+                {% if order.status == 'delivered' and order.has_insurance %}
+                <div class="card mb-4">
+                    <div class="card-header bg-white">
+                        <h5 class="mb-0">保价服务</h5>
+                    </div>
+                    <div class="card-body">
+                        <p>保价金额: <strong>¥{{ order.insurance_amount }}</strong></p>
+                        <button type="button" class="btn btn-danger" data-bs-toggle="modal" data-bs-target="#claimModal">
+                            申请理赔
+                        </button>
+                    </div>
+                </div>
+                {% endif %}
+            </div>
+
+            <div class="col-md-4">
+                <div class="card mb-4">
+                    <div class="card-header bg-white">
+                        <h5 class="mb-0">物品信息</h5>
+                    </div>
+                    <div class="card-body">
+                        <p class="mb-2"><strong>物品:</strong> {{ order.item_description }}</p>
+                        <p class="mb-2"><strong>重量:</strong> {{ order.item_weight }} kg</p>
+                        <p class="mb-2"><strong>预估价值:</strong> ¥{{ order.item_value }}</p>
+                        <p class="mb-2"><strong>配送距离:</strong> {{ "%.2f"|format(order.distance) }} 公里</p>
+                        {% if order.is_urgent %}
+                        <p class="mb-2"><span class="badge bg-danger">急送</span></p>
+                        {% endif %}
+                        {% if order.has_insurance %}
+                        <p class="mb-2"><span class="badge bg-warning">已保价 ¥{{ order.insurance_amount }}</span></p>
+                        {% endif %}
+                    </div>
+                </div>
+
+                <div class="card mb-4">
+                    <div class="card-header bg-white">
+                        <h5 class="mb-0">费用明细</h5>
+                    </div>
+                    <div class="card-body">
+                        <div class="d-flex justify-content-between mb-2">
+                            <span>基础运费</span>
+                            <span>¥{{ order.base_fare }}</span>
+                        </div>
+                        {% if order.distance_fee > 0 %}
+                        <div class="d-flex justify-content-between mb-2">
+                            <span>超距离费</span>
+                            <span>¥{{ order.distance_fee }}</span>
+                        </div>
+                        {% endif %}
+                        {% if order.weight_fee > 0 %}
+                        <div class="d-flex justify-content-between mb-2">
+                            <span>超重费</span>
+                            <span>¥{{ order.weight_fee }}</span>
+                        </div>
+                        {% endif %}
+                        {% if order.night_surcharge > 0 %}
+                        <div class="d-flex justify-content-between mb-2 text-danger">
+                            <span>夜间附加费</span>
+                            <span>¥{{ order.night_surcharge }}</span>
+                        </div>
+                        {% endif %}
+                        {% if order.urgent_surcharge > 0 %}
+                        <div class="d-flex justify-content-between mb-2">
+                            <span>急送费</span>
+                            <span>¥{{ order.urgent_surcharge }}</span>
+                        </div>
+                        {% endif %}
+                        {% if order.insurance_fee > 0 %}
+                        <div class="d-flex justify-content-between mb-2">
+                            <span>保价费</span>
+                            <span>¥{{ order.insurance_fee }}</span>
+                        </div>
+                        {% endif %}
+                        <hr>
+                        <div class="d-flex justify-content-between fw-bold fs-5 text-danger">
+                            <span>合计</span>
+                            <span>¥{{ order.total_amount }}</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="modal fade" id="claimModal" tabindex="-1">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <form method="POST" action="{{ url_for('submit_claim', order_id=order.id) }}">
+                    <div class="modal-header">
+                        <h5 class="modal-title">申请理赔</h5>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                    </div>
+                    <div class="modal-body">
+                        <div class="mb-3">
+                            <label class="form-label">理赔金额 (最高 ¥{{ order.insurance_amount }})</label>
+                            <input type="number" class="form-control" name="claim_amount" min="0" max="{{ order.insurance_amount }}" required>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">理赔原因</label>
+                            <textarea class="form-control" name="claim_reason" rows="3" required></textarea>
+                        </div>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
+                        <button type="submit" class="btn btn-danger">提交申请</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+        {% if order.rider_id and order.status not in ['delivered', 'pending'] %}
+        function refreshOrderStatus() {
+            fetch('/api/order/{{ order.id }}/track')
+                .then(response => response.json())
+                .then(data => {
+                    if (data.rider && data.rider.lat) {
+                        const mapContainer = document.getElementById('map_container');
+                        if (mapContainer) {
+                            mapContainer.innerHTML = `
+                                <div class="text-center p-4">
+                                    <h5>🗺️ 实时位置</h5>
+                                    <p class="small text-muted">骑手位置已更新</p>
+                                    <p class="small">骑手: ${data.rider.name}</p>
+                                    <p class="small text-muted">预计送达: ${data.estimated_arrival || '计算中'}</p>
+                                </div>
+                            `;
+                        }
+                    }
+                });
+        }
+        
+        setInterval(refreshOrderStatus, 30000);
+        {% endif %}
+    </script>
+</body>
+</html>

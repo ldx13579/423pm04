@@ -37,6 +37,21 @@
             <div class="collapse navbar-collapse" id="navbarNav">
                 <ul class="navbar-nav ms-auto">
                     {% if current_user.is_authenticated %}
+                        {% if session.get('user_type') == 'user' %}
+                            <li class="nav-item">
+                                <a class="nav-link" href="{{ url_for('user_dashboard') }}">我的订单</a>
+                            </li>
+                            <li class="nav-item">
+                                <a class="nav-link" href="{{ url_for('create_order') }}">📦 下单</a>
+                            </li>
+                        {% elif session.get('user_type') == 'rider' %}
+                            <li class="nav-item">
+                                <a class="nav-link" href="{{ url_for('rider_orders') }}">📋 待接订单</a>
+                            </li>
+                            <li class="nav-item">
+                                <a class="nav-link" href="{{ url_for('rider_dashboard') }}">骑手中心</a>
+                            </li>
+                        {% endif %}
                         <li class="nav-item">
                             <a class="nav-link" href="{{ url_for('logout') }}">退出登录</a>
                         </li>
@@ -111,7 +126,7 @@
                     <div class="card feature-card text-center p-4 h-100">
                         <div class="feature-icon text-secondary">⚡</div>
                         <h4>一键操作</h4>
-                        <p class="text-muted">骑手端一键接单拒单，操作简单高效</p>
+                        <p class="text-muted">用户端一键下单、取消订单；骑手端自由接单拒单，无强制派单</p>
                     </div>
                 </div>
             </div>

@@ -169,6 +169,9 @@ class Order(db.Model):
     is_delivered_on_time = db.Column(db.Boolean)
     rider_rating = db.Column(db.Integer)
     
+    cancelled_at = db.Column(db.DateTime)
+    cancelled_by = db.Column(db.String(20))
+    
     insurance_claim = db.relationship('InsuranceClaim', backref='order', 
                                        uselist=False, lazy=True)
     address_changes = db.relationship('AddressChangeRequest', backref='order', lazy='dynamic')

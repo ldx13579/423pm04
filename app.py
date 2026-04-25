@@ -435,6 +435,44 @@ def submit_claim(order_id):
     else:
         return jsonify({'success': False, 'message': message})
 
+@app.route('/user/order/<int:order_id>/cancel', methods=['POST'])
+@login_required
+def cancel_order(order_id):
+    if session.get('user_type') != 'user':
+        return redirect(url_for('index'))
+    
+    order = Order.query.get_or_404(order_id)
+    
+    if order.sender_id != current_user.id:
+        return jsonify({'success': False, 'message': '无权限操作此订单'})
+    
+    if order.status == 'delivered':
+        return jsonify({'success': False, 'message': '已完成的订单无法取消'})
+    
+    if order.status == 'picked_up':
+        return jsonify({'success': False, 'message': '骑手已取件，无法取消。请联系客服处理'})
+    
+    if order.status == 'accepted':
+        return jsonify({'success': False, 'message': '骑手已接单，如需取消请先联系骑手或客服'})
+    
+    old_rider_id = order.rider_id
+    
+    order.status = 'cancelled'
+    order.cancelled_at = datetime.now()
+    order.cancelled_by = 'user'
+    
+    if old_rider_id:
+        rider = Rider.query.get(old_rider_id)
+        if rider:
+            rider.credit_score = min(Config.CREDIT_SCORE_MAX, 
+                                      rider.credit_score + Config.CREDIT_SCORE_COMPLETION_BONUS)
+            rider.add_credit_history(Config.CREDIT_SCORE_COMPLETION_BONUS, 
+                                      '用户取消订单，信用分补偿', order.id)
+    
+    db.session.commit()
+    
+    return jsonify({'success': True, 'message': '订单已取消'})
+
 @app.route('/rider/daily_goal')
 @login_required
 def rider_daily_goal():

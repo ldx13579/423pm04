@@ -129,14 +129,16 @@
                             'dispatched': 'status-dispatched',
                             'accepted': 'status-accepted',
                             'picked_up': 'status-picked_up',
-                            'delivered': 'status-delivered'
+                            'delivered': 'status-delivered',
+                            'cancelled': 'status-cancelled'
                         } %}
                         {% set status_text = {
                             'pending': '等待派单',
                             'dispatched': '已派单',
                             'accepted': '已接单',
                             'picked_up': '已取件',
-                            'delivered': '已送达'
+                            'delivered': '已送达',
+                            'cancelled': '已取消'
                         } %}
                         <span class="status-badge {{ status_class.get(order.status, '') }}">
                             {{ status_text.get(order.status, order.status) }}
@@ -240,19 +242,32 @@
                     </div>
                 </div>
 
-                {% if order.status not in ['delivered', 'pending'] %}
+                {% if order.status not in ['delivered', 'cancelled'] %}
                 <div class="card mb-4">
                     <div class="card-header bg-white">
                         <h5 class="mb-0">操作选项</h5>
                     </div>
                     <div class="card-body">
-                        {% if not order.address_changed %}
-                        <button type="button" class="btn btn-warning me-2" data-bs-toggle="modal" data-bs-target="#changeAddressModal">
-                            🔄 申请改址
+                        {% if order.status in ['pending', 'dispatched'] %}
+                        <button type="button" class="btn btn-outline-danger me-2" id="cancelOrderBtn" data-order-id="{{ order.id }}">
+                            ❌ 取消订单
                         </button>
                         {% endif %}
+                        
+                        {% if order.status not in ['pending', 'delivered', 'cancelled'] %}
+                            {% if not order.address_changed %}
+                            <button type="button" class="btn btn-warning me-2" data-bs-toggle="modal" data-bs-target="#changeAddressModal">
+                                🔄 申请改址
+                            </button>
+                            {% endif %}
+                        {% endif %}
+                        
                         <small class="text-muted d-block mt-2">
+                            {% if order.status in ['pending', 'dispatched'] %}
+                            订单取消后无法恢复，请谨慎操作
+                            {% elif order.status not in ['delivered', 'cancelled'] %}
                             改址申请需要骑手确认，距离变化可能产生额外费用
+                            {% endif %}
                         </small>
                     </div>
                 </div>
@@ -699,10 +714,55 @@
             });
         }
 
+        async function cancelOrder(orderId, button) {
+            if (AppState.isSubmitting) return;
+            
+            if (!confirm('确定要取消这个订单吗？取消后无法恢复。')) {
+                return;
+            }
+            
+            AppState.isSubmitting = true;
+            setButtonLoading(button, true);
+            
+            try {
+                const response = await fetch(`/user/order/${orderId}/cancel`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    }
+                });
+                
+                const data = await response.json();
+                
+                if (data.success) {
+                    showToast(data.message, 'success');
+                    setTimeout(() => {
+                        location.reload();
+                    }, 1000);
+                } else {
+                    showToast(data.message, 'error');
+                    setButtonLoading(button, false);
+                    AppState.isSubmitting = false;
+                }
+            } catch (error) {
+                showToast('网络错误，请稍后重试', 'error');
+                setButtonLoading(button, false);
+                AppState.isSubmitting = false;
+            }
+        }
+
         document.addEventListener('DOMContentLoaded', function() {
             initPhotoPreview('evidence1', 'preview1');
             initPhotoPreview('evidence2', 'preview2');
             initPhotoPreview('evidence3', 'preview3');
+            
+            const cancelBtn = document.getElementById('cancelOrderBtn');
+            if (cancelBtn) {
+                cancelBtn.addEventListener('click', function() {
+                    const orderId = this.dataset.orderId;
+                    cancelOrder(orderId, this);
+                });
+            }
         });
     </script>
 </body>

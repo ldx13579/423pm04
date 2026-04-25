@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>用户中心 - 同城物流配送系统</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <style>
+        .status-badge {
+            padding: 6px 12px;
+            border-radius: 20px;
+            font-size: 14px;
+        }
+        .status-pending { background: #fff3cd; color: #856404; }
+        .status-dispatched { background: #cce5ff; color: #004085; }
+        .status-accepted { background: #d4edda; color: #155724; }
+        .status-picked_up { background: #f8d7da; color: #721c24; }
+        .status-delivered { background: #d1ecf1; color: #0c5460; }
+        .status-cancelled { background: #e2e3e5; color: #383d41; }
+        
+        .toast-container {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            z-index: 1060;
+        }
+        
+        .loading-spinner {
+            display: inline-block;
+            width: 16px;
+            height: 16px;
+            border: 2px solid #ffffff;
+            border-radius: 50%;
+            border-top-color: transparent;
+            animation: spin 1s linear infinite;
+            margin-right: 5px;
+        }
+        
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+    </style>
+</head>
+<body class="bg-light">
+    <nav class="navbar navbar-expand-lg navbar-dark bg-dark">
+        <div class="container">
+            <a class="navbar-brand" href="/">
+                <span class="text-primary">🚚</span> 同城物流配送
+            </a>
+            <div class="collapse navbar-collapse">
+                <ul class="navbar-nav ms-auto">
+                    <li class="nav-item">
+                        <span class="nav-link">欢迎, {{ current_user.name }}</span>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="{{ url_for('logout') }}">退出登录</a>
+                    </li>
+                </ul>
+            </div>
+        </div>
+    </nav>
+
+    <div class="toast-container" id="toastContainer"></div>
+
+    <div class="container mt-4">
+        <div class="row">
+            <div class="col-md-3">
+                <div class="card mb-4">
+                    <div class="card-body">
+                        <h5 class="card-title">快捷操作</h5>
+                        <div class="d-grid gap-2">
+                            <a href="{{ url_for('create_order') }}" class="btn btn-primary">
+                                📦 立即下单
+                            </a>
+                            <a href="{{ url_for('user_dashboard') }}" class="btn btn-outline-primary">
+                                📋 我的订单
+                            </a>
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="card">
+                    <div class="card-body">
+                        <h5 class="card-title">账户信息</h5>
+                        <p class="mb-1"><strong>用户名:</strong> {{ current_user.username }}</p>
+                        <p class="mb-1"><strong>姓名:</strong> {{ current_user.name }}</p>
+                        <p class="mb-1"><strong>手机号:</strong> {{ current_user.phone }}</p>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="col-md-9">
+                <div class="card">
+                    <div class="card-header bg-white">
+                        <h5 class="mb-0">我的订单</h5>
+                    </div>
+                    <div class="card-body">
+                        {% if orders %}
+                            <div class="table-responsive">
+                                <table class="table table-hover">
+                                    <thead>
+                                        <tr>
+                                            <th>订单号</th>
+                                            <th>取件地址</th>
+                                            <th>收件地址</th>
+                                            <th>金额</th>
+                                            <th>状态</th>
+                                            <th>操作</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {% for order in orders %}
+                                        <tr>
+                                            <td><small>{{ order.order_no }}</small></td>
+                                            <td><small>{{ order.pickup_address[:20] }}...</small></td>
+                                            <td><small>{{ order.delivery_address[:20] }}...</small></td>
+                                            <td><strong>¥{{ order.total_amount }}</strong></td>
+                                            <td>
+                                                {% set status_class = {
+                                                    'pending': 'status-pending',
+                                                    'dispatched': 'status-dispatched',
+                                                    'accepted': 'status-accepted',
+                                                    'picked_up': 'status-picked_up',
+                                                    'delivered': 'status-delivered',
+                                                    'cancelled': 'status-cancelled'
+                                                } %}
+                                                {% set status_text = {
+                                                    'pending': '等待派单',
+                                                    'dispatched': '已派单',
+                                                    'accepted': '已接单',
+                                                    'picked_up': '已取件',
+                                                    'delivered': '已送达',
+                                                    'cancelled': '已取消'
+                                                } %}
+                                                <span class="status-badge {{ status_class.get(order.status, '') }}">
+                                                    {{ status_text.get(order.status, order.status) }}
+                                                </span>
+                                            </td>
+                                            <td>
+                                                <a href="{{ url_for('order_detail', order_id=order.id) }}" 
+                                                   class="btn btn-sm btn-outline-primary">查看详情</a>
+                                                {% if order.status in ['pending', 'dispatched'] %}
+                                                <button type="button" class="btn btn-sm btn-outline-danger cancel-order-btn" 
+                                                        data-order-id="{{ order.id }}">取消订单</button>
+                                                {% endif %}
+                                            </td>
+                                        </tr>
+                                        {% endfor %}
+                                    </tbody>
+                                </table>
+                            </div>
+                        {% else %}
+                            <div class="text-center py-5">
+                                <h5>暂无订单</h5>
+                                <p class="text-muted">快去创建您的第一个订单吧！</p>
+                                <a href="{{ url_for('create_order') }}" class="btn btn-primary">立即下单</a>
+                            </div>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+        const AppState = {
+            isSubmitting: false
+        };
+
+        function showToast(message, type = 'error') {
+            const container = document.getElementById('toastContainer');
+            const toastId = 'toast-' + Date.now();
+            
+            const bgColor = type === 'success' ? 'bg-success' : 
+                           type === 'error' ? 'bg-danger' : 'bg-warning';
+            
+            const toastHtml = `
+                <div class="toast ${bgColor} text-white" id="${toastId}" role="alert">
+                    <div class="toast-body">
+                        ${message}
+                    </div>
+                </div>
+            `;
+            
+            container.insertAdjacentHTML('beforeend', toastHtml);
+            
+            const toastElement = document.getElementById(toastId);
+            const toast = new bootstrap.Toast(toastElement, { autohide: true, delay: 3000 });
+            toast.show();
+            
+            toastElement.addEventListener('hidden.bs.toast', function() {
+                toastElement.remove();
+            });
+        }
+
+        function setButtonLoading(btn, isLoading, originalText = null) {
+            if (isLoading) {
+                btn.dataset.originalText = btn.innerHTML;
+                btn.disabled = true;
+                btn.innerHTML = '<span class="loading-spinner"></span>处理中...';
+            } else {
+                btn.disabled = false;
+                btn.innerHTML = btn.dataset.originalText || originalText || btn.innerHTML;
+            }
+        }
+
+        async function cancelOrder(orderId, button) {
+            if (AppState.isSubmitting) return;
+            
+            if (!confirm('确定要取消这个订单吗？')) {
+                return;
+            }
+            
+            AppState.isSubmitting = true;
+            setButtonLoading(button, true);
+            
+            try {
+                const response = await fetch(`/user/order/${orderId}/cancel`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    }
+                });
+                
+                const data = await response.json();
+                
+                if (data.success) {
+                    showToast(data.message, 'success');
+                    setTimeout(() => {
+                        location.reload();
+                    }, 1000);
+                } else {
+                    showToast(data.message, 'error');
+                    setButtonLoading(button, false);
+                    AppState.isSubmitting = false;
+                }
+            } catch (error) {
+                showToast('网络错误，请稍后重试', 'error');
+                setButtonLoading(button, false);
+                AppState.isSubmitting = false;
+            }
+        }
+
+        document.addEventListener('DOMContentLoaded', function() {
+            document.querySelectorAll('.cancel-order-btn').forEach(btn => {
+                btn.addEventListener('click', function() {
+                    const orderId = this.dataset.orderId;
+                    cancelOrder(orderId, this);
+                });
+            });
+        });
+    </script>
+</body>
+</html>

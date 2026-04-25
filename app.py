@@ -1,12 +1,16 @@
 from flask import Flask, render_template, request, jsonify, redirect, url_for, flash, session
 from flask_login import LoginManager, login_user, logout_user, login_required, current_user
-from datetime import datetime
+from datetime import datetime, date
 from config import Config
-from models import db, User, Rider, Order, LocationHistory
+from models import db, User, Rider, Order, LocationHistory, AddressChangeRequest, RiderCreditHistory, RiderDailyGoal, Complaint
 from utils import (
     calculate_distance, calculate_fare, estimate_arrival_time,
     dispatch_order, generate_order_no, get_rider_track,
-    find_nearest_available_rider, process_insurance_claim
+    find_nearest_available_rider, process_insurance_claim,
+    update_rider_credit_on_delivery, update_daily_goal_on_delivery,
+    get_or_create_daily_goal, can_change_address, create_address_change_request,
+    approve_address_change, reject_address_change, calculate_address_change_price_diff,
+    create_complaint, find_pending_batch_orders, create_batch_delivery, generate_batch_no
 )
 
 app = Flask(__name__)
@@ -332,6 +336,12 @@ def deliver_order(order_id):
     order.status = 'delivered'
     order.delivery_at = datetime.now()
     order.delivery_signature = signature
+    
+    is_on_time = True
+    if order.estimated_arrival and datetime.now() > order.estimated_arrival:
+        is_on_time = False
+    order.is_delivered_on_time = is_on_time
+    
     db.session.commit()
     
     location = LocationHistory(
@@ -342,6 +352,9 @@ def deliver_order(order_id):
     )
     db.session.add(location)
     db.session.commit()
+    
+    update_rider_credit_on_delivery(current_user, order)
+    update_daily_goal_on_delivery(current_user.id)
     
     return jsonify({'success': True, 'message': '送达成功'})
 
@@ -421,6 +434,297 @@ def submit_claim(order_id):
         return jsonify({'success': True, 'message': message})
     else:
         return jsonify({'success': False, 'message': message})
+
+@app.route('/rider/daily_goal')
+@login_required
+def rider_daily_goal():
+    if session.get('user_type') != 'rider':
+        return redirect(url_for('index'))
+    
+    goal = get_or_create_daily_goal(current_user.id)
+    next_tier = goal.get_next_tier_info()
+    
+    return jsonify({
+        'goal_date': goal.goal_date.isoformat(),
+        'target_orders': goal.target_orders,
+        'completed_orders': goal.completed_orders,
+        'bonus_earned': goal.bonus_earned,
+        'is_claimed': goal.is_claimed,
+        'next_tier': next_tier,
+        'tiers': {
+            'tier1': {'orders': goal.bonus_tier1, 'bonus': goal.bonus_tier1_amount},
+            'tier2': {'orders': goal.bonus_tier2, 'bonus': goal.bonus_tier2_amount},
+            'tier3': {'orders': goal.bonus_tier3, 'bonus': goal.bonus_tier3_amount}
+        }
+    })
+
+@app.route('/rider/credit_history')
+@login_required
+def rider_credit_history():
+    if session.get('user_type') != 'rider':
+        return redirect(url_for('index'))
+    
+    history = RiderCreditHistory.query.filter_by(
+        rider_id=current_user.id
+    ).order_by(RiderCreditHistory.created_at.desc()).limit(20).all()
+    
+    return jsonify({
+        'current_score': current_user.credit_score,
+        'dispatch_priority': current_user.dispatch_priority,
+        'total_orders': current_user.total_orders,
+        'completed_orders': current_user.completed_orders,
+        'on_time_deliveries': current_user.on_time_deliveries,
+        'negative_ratings': current_user.negative_ratings,
+        'history': [{
+            'score_change': h.score_change,
+            'new_score': h.new_score,
+            'reason': h.reason,
+            'created_at': h.created_at.isoformat()
+        } for h in history]
+    })
+
+@app.route('/user/order/<int:order_id>/can_change_address', methods=['GET'])
+@login_required
+def can_change_order_address(order_id):
+    if session.get('user_type') != 'user':
+        return redirect(url_for('index'))
+    
+    order = Order.query.get_or_404(order_id)
+    
+    if order.sender_id != current_user.id:
+        return jsonify({'success': False, 'message': '无权限操作'})
+    
+    can_change, reason = can_change_address(order)
+    
+    return jsonify({
+        'can_change': can_change,
+        'message': reason,
+        'current_address': order.delivery_address
+    })
+
+@app.route('/user/order/<int:order_id>/calculate_address_change', methods=['POST'])
+@login_required
+def calculate_address_change(order_id):
+    if session.get('user_type') != 'user':
+        return redirect(url_for('index'))
+    
+    order = Order.query.get_or_404(order_id)
+    
+    if order.sender_id != current_user.id:
+        return jsonify({'success': False, 'message': '无权限操作'})
+    
+    data = request.json
+    new_lat = float(data.get('new_lat', Config.SIMULATION_LAT + 0.08))
+    new_lng = float(data.get('new_lng', Config.SIMULATION_LNG + 0.1))
+    
+    price_info = calculate_address_change_price_diff(order, new_lat, new_lng)
+    
+    return jsonify({
+        'success': True,
+        'old_distance': price_info['old_distance'],
+        'new_distance': price_info['new_distance'],
+        'distance_diff': price_info['distance_diff'],
+        'price_diff': price_info['price_diff'],
+        'new_total': price_info['new_total'],
+        'max_allowed_increase': Config.ADDRESS_CHANGE_MAX_DISTANCE_INCREASE
+    })
+
+@app.route('/user/order/<int:order_id>/request_address_change', methods=['POST'])
+@login_required
+def request_address_change(order_id):
+    if session.get('user_type') != 'user':
+        return redirect(url_for('index'))
+    
+    order = Order.query.get_or_404(order_id)
+    
+    if order.sender_id != current_user.id:
+        return jsonify({'success': False, 'message': '无权限操作'})
+    
+    new_address = request.form.get('new_address', '')
+    new_recipient_name = request.form.get('new_recipient_name')
+    new_recipient_phone = request.form.get('new_recipient_phone')
+    
+    new_lat = float(request.form.get('new_lat', Config.SIMULATION_LAT + 0.08))
+    new_lng = float(request.form.get('new_lng', Config.SIMULATION_LNG + 0.1))
+    
+    request_obj, message = create_address_change_request(
+        order, new_address, new_lat, new_lng,
+        new_recipient_name, new_recipient_phone
+    )
+    
+    if request_obj:
+        return jsonify({
+            'success': True,
+            'message': message,
+            'request_id': request_obj.id,
+            'price_diff': request_obj.price_diff
+        })
+    else:
+        return jsonify({'success': False, 'message': message})
+
+@app.route('/rider/address_change_requests')
+@login_required
+def rider_address_change_requests():
+    if session.get('user_type') != 'rider':
+        return redirect(url_for('index'))
+    
+    orders = Order.query.filter(
+        Order.rider_id == current_user.id,
+        Order.status.in_(['dispatched', 'accepted', 'picked_up']),
+        Order.address_changed == True
+    ).all()
+    
+    request_list = []
+    for order in orders:
+        req = AddressChangeRequest.query.filter_by(
+            order_id=order.id,
+            status='pending'
+        ).first()
+        if req:
+            request_list.append({
+                'request_id': req.id,
+                'order_no': order.order_no,
+                'order_id': order.id,
+                'old_address': req.old_address,
+                'new_address': req.new_address,
+                'distance_diff': req.distance_diff,
+                'price_diff': req.price_diff,
+                'created_at': req.created_at.isoformat()
+            })
+    
+    return jsonify({'success': True, 'requests': request_list})
+
+@app.route('/rider/address_change/<int:request_id>/approve', methods=['POST'])
+@login_required
+def approve_address_change_request(request_id):
+    if session.get('user_type') != 'rider':
+        return redirect(url_for('index'))
+    
+    req = AddressChangeRequest.query.get_or_404(request_id)
+    order = Order.query.get(req.order_id)
+    
+    if order.rider_id != current_user.id:
+        return jsonify({'success': False, 'message': '无权限操作'})
+    
+    success, message = approve_address_change(req)
+    
+    return jsonify({'success': success, 'message': message})
+
+@app.route('/rider/address_change/<int:request_id>/reject', methods=['POST'])
+@login_required
+def reject_address_change_request(request_id):
+    if session.get('user_type') != 'rider':
+        return redirect(url_for('index'))
+    
+    req = AddressChangeRequest.query.get_or_404(request_id)
+    order = Order.query.get(req.order_id)
+    
+    if order.rider_id != current_user.id:
+        return jsonify({'success': False, 'message': '无权限操作'})
+    
+    reason = request.form.get('reason', '')
+    success, message = reject_address_change(req, reason)
+    
+    return jsonify({'success': success, 'message': message})
+
+@app.route('/user/order/<int:order_id>/complaint', methods=['POST'])
+@login_required
+def submit_complaint(order_id):
+    if session.get('user_type') != 'user':
+        return redirect(url_for('index'))
+    
+    order = Order.query.get_or_404(order_id)
+    
+    if order.sender_id != current_user.id:
+        return jsonify({'success': False, 'message': '无权限操作'})
+    
+    if order.status != 'delivered':
+        return jsonify({'success': False, 'message': '只能对已完成的订单进行投诉'})
+    
+    complaint_type = request.form.get('complaint_type', 'other')
+    description = request.form.get('description', '')
+    
+    evidences = []
+    for i in range(1, 4):
+        file = request.files.get(f'evidence_{i}')
+        if file and file.filename:
+            evidences.append(file.filename)
+    
+    complaint, message = create_complaint(
+        order_id, current_user.id,
+        complaint_type, description,
+        evidences if evidences else None
+    )
+    
+    if complaint:
+        return jsonify({
+            'success': True,
+            'message': message,
+            'complaint_id': complaint.id
+        })
+    else:
+        return jsonify({'success': False, 'message': message})
+
+@app.route('/user/complaints')
+@login_required
+def user_complaints():
+    if session.get('user_type') != 'user':
+        return redirect(url_for('index'))
+    
+    complaints = Complaint.query.filter_by(
+        user_id=current_user.id
+    ).order_by(Complaint.created_at.desc()).limit(20).all()
+    
+    return jsonify({
+        'success': True,
+        'complaints': [{
+            'id': c.id,
+            'order_no': c.order.order_no if c.order else None,
+            'complaint_type': c.complaint_type,
+            'description': c.description,
+            'status': c.status,
+            'created_at': c.created_at.isoformat(),
+            'resolved_at': c.resolved_at.isoformat() if c.resolved_at else None
+        } for c in complaints]
+    })
+
+@app.route('/api/complaint_types')
+def get_complaint_types():
+    return jsonify({
+        'success': True,
+        'types': Config.COMPLAINT_TYPES
+    })
+
+@app.route('/api/batch_orders', methods=['POST'])
+@login_required
+def check_batch_orders():
+    if session.get('user_type') != 'user':
+        return redirect(url_for('index'))
+    
+    data = request.json
+    pickup_lat = float(data.get('pickup_lat', Config.SIMULATION_LAT + 0.01))
+    pickup_lng = float(data.get('pickup_lng', Config.SIMULATION_LNG + 0.02))
+    
+    batch_candidates = find_pending_batch_orders(pickup_lat, pickup_lng)
+    
+    if batch_candidates:
+        return jsonify({
+            'success': True,
+            'can_batch': True,
+            'batch_discount': Config.BATCH_DELIVERY_DISCOUNT_PER_ORDER * 100,
+            'candidate_count': len(batch_candidates),
+            'candidates': [{
+                'order_no': c['order'].order_no,
+                'pickup_distance': round(c['pickup_distance'], 2),
+                'delivery_distance': round(c['delivery_distance'], 2)
+            } for c in batch_candidates]
+        })
+    else:
+        return jsonify({
+            'success': True,
+            'can_batch': False,
+            'message': '当前附近暂无可拼单的订单'
+        })
 
 if __name__ == '__main__':
     app.run(debug=True, port=5000)

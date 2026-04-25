@@ -115,6 +115,64 @@
                     </div>
                 </div>
 
+                <div class="card mb-4">
+                    <div class="card-body">
+                        <h6 class="card-title">⭐ 信用分</h6>
+                        <div class="text-center mb-3">
+                            <div class="display-4 text-primary fw-bold" id="creditScore">
+                                {{ rider.credit_score|round(1) }}
+                            </div>
+                            <div class="progress mt-2" style="height: 8px;">
+                                <div class="progress-bar bg-success" role="progressbar" 
+                                     style="width: {{ (rider.credit_score / 150) * 100 }}%" 
+                                     aria-valuenow="{{ rider.credit_score }}" 
+                                     aria-valuemin="0" aria-valuemax="150"></div>
+                            </div>
+                            <small class="text-muted">派单优先级: {{ rider.dispatch_priority|round(2) }}</small>
+                        </div>
+                        <div class="row text-center small">
+                            <div class="col-6">
+                                <div class="fw-bold">{{ rider.completed_orders }}</div>
+                                <div class="text-muted">完成单量</div>
+                            </div>
+                            <div class="col-6">
+                                <div class="fw-bold">{{ rider.on_time_deliveries }}</div>
+                                <div class="text-muted">准时送达</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="card mb-4">
+                    <div class="card-body">
+                        <h6 class="card-title">🎯 今日目标</h6>
+                        <div id="dailyGoalSection">
+                            <div class="text-center mb-3">
+                                <div class="progress mb-2" style="height: 20px;">
+                                    <div class="progress-bar bg-info" role="progressbar" 
+                                         id="dailyGoalProgress" style="width: 0%">
+                                        <span class="small fw-bold">0/10</span>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="small" id="tierInfo">
+                                <div class="d-flex justify-content-between mb-1">
+                                    <span>完成 5 单</span>
+                                    <span class="text-success">+¥20</span>
+                                </div>
+                                <div class="d-flex justify-content-between mb-1">
+                                    <span>完成 10 单</span>
+                                    <span class="text-success">+¥50</span>
+                                </div>
+                                <div class="d-flex justify-content-between">
+                                    <span>完成 15 单</span>
+                                    <span class="text-success">+¥100</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
                 <div class="card">
                     <div class="card-body">
                         <h6 class="card-title">快捷导航</h6>
@@ -682,6 +740,36 @@
             );
         });
 
+        async function loadDailyGoal() {
+            try {
+                const response = await fetch('/rider/daily_goal');
+                const data = await response.json();
+                
+                const progressBar = document.getElementById('dailyGoalProgress');
+                const progressPercent = (data.completed_orders / data.target_orders) * 100;
+                
+                progressBar.style.width = Math.min(progressPercent, 100) + '%';
+                progressBar.innerHTML = `<span class="small fw-bold">${data.completed_orders}/${data.target_orders}</span>`;
+                
+                if (data.bonus_earned > 0) {
+                    showToast(`今日已获得奖励: ¥${data.bonus_earned}`, 'success');
+                }
+                
+                const tierInfo = document.getElementById('tierInfo');
+                if (tierInfo && data.next_tier) {
+                    if (data.next_tier.remaining > 0) {
+                        const message = `再完成 ${data.next_tier.remaining} 单可获得 ¥${data.next_tier.bonus} 奖励`;
+                        const alertDiv = document.createElement('div');
+                        alertDiv.className = 'alert alert-info small py-2 mb-2';
+                        alertDiv.innerHTML = `<strong>🎯 ${message}</strong>`;
+                        tierInfo.parentNode.insertBefore(alertDiv, tierInfo);
+                    }
+                }
+            } catch (error) {
+                console.log('Failed to load daily goal:', error);
+            }
+        }
+
         document.addEventListener('DOMContentLoaded', function() {
             initSignaturePad(
                 'pickupSignaturePad', 
@@ -700,6 +788,8 @@
             );
             
             initPhotoPreview('pickupPhoto', 'pickupPhotoPreview');
+            
+            loadDailyGoal();
         });
     </script>
 </body>
